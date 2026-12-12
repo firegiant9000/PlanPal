@@ -285,3 +285,70 @@ describe('signUpWithPassword', () => {
     );
   });
 });
+
+describe('signInWithOAuth', () => {
+  beforeEach(() => {
+    gotrue.signInWithOAuth.mockClear();
+  });
+
+  it('passes the provider and the configured redirect to GoTrue', async () => {
+    const auth = createAuthClient({
+      ...OPTIONS,
+      store: fakeStore().store,
+      cache: fakeCache(),
+      redirectTo: 'planpal://auth/callback',
+    });
+
+    await auth.signInWithOAuth('google');
+
+    expect(gotrue.signInWithOAuth).toHaveBeenLastCalledWith({
+      provider: 'google',
+      options: { redirectTo: 'planpal://auth/callback' },
+    });
+  });
+
+  it('passes no options when no redirect is configured', async () => {
+    const auth = createAuthClient(OPTIONS);
+
+    await auth.signInWithOAuth('apple');
+
+    expect(gotrue.signInWithOAuth).toHaveBeenLastCalledWith({
+      provider: 'apple',
+      options: undefined,
+    });
+  });
+
+  it('throws the GoTrue error', async () => {
+    gotrue.signInWithOAuth.mockResolvedValueOnce({
+      error: new Error('OAuth provider is not enabled'),
+    } as never);
+    const auth = createAuthClient(OPTIONS);
+
+    await expect(auth.signInWithOAuth('google')).rejects.toThrow('OAuth provider is not enabled');
+  });
+});
+
+describe('onAuthStateChange', () => {
+  it('hands the callback the session only, and unsubscribes on the returned function', () => {
+    const session = { access_token: 'access-1' };
+    const unsubscribe = vi.fn();
+    // Stand in for supabase-js: invoke the registered handler with an event
+    // name and a session, as GoTrue would.
+    gotrue.onAuthStateChange.mockImplementationOnce(((
+      handler: (event: string, session: unknown) => void,
+    ) => {
+      handler('SIGNED_IN', session);
+      return { data: { subscription: { unsubscribe } } };
+    }) as never);
+    const auth = createAuthClient(OPTIONS);
+    const cb = vi.fn();
+
+    const stop = auth.onAuthStateChange(cb);
+
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenCalledWith(session);
+    expect(unsubscribe).not.toHaveBeenCalled();
+    stop();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
