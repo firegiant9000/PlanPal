@@ -227,6 +227,35 @@ test('parseRRule rejects unsupported rules', () => {
   assert.throws(() => parseRRule('FREQ=MONTHLY;BYDAY=0MO'), UnsupportedRRuleError);
 });
 
+test('parseRRule rejects malformed UNTIL, BYDAY token, segment, INTERVAL, WKST and COUNT', () => {
+  assert.throws(() => parseRRule('FREQ=DAILY;UNTIL=tomorrow'), UnsupportedRRuleError);
+  assert.throws(() => parseRRule('FREQ=WEEKLY;BYDAY=XX'), UnsupportedRRuleError);
+  assert.throws(() => parseRRule('FREQ=DAILY;COUNT'), UnsupportedRRuleError);
+  assert.throws(() => parseRRule('FREQ=DAILY;INTERVAL=0'), UnsupportedRRuleError);
+  assert.throws(() => parseRRule('FREQ=WEEKLY;WKST=XX'), UnsupportedRRuleError);
+  assert.throws(() => parseRRule('FREQ=DAILY;COUNT=0'), UnsupportedRRuleError);
+});
+
+// ---------------------------------------------------------------------------
+// MONTHLY BYMONTHDAY + BYDAY intersection, and mixed plain/ordinal BYDAY
+// ---------------------------------------------------------------------------
+test('MONTHLY BYMONTHDAY=13 with BYDAY=FR yields only Friday-the-13ths', () => {
+  assert.deepEqual(
+    datesOf('FREQ=MONTHLY;BYDAY=FR;BYMONTHDAY=13', civilMidnightMs(2026, 1, 1), civilMidnightMs(2026, 12, 31)),
+    ['2026-02-13', '2026-03-13', '2026-11-13'],
+  );
+});
+
+test('MONTHLY BYDAY=MO,-1FR yields every Monday plus the last Friday', () => {
+  assert.deepEqual(
+    datesOf('FREQ=MONTHLY;BYDAY=MO,-1FR', civilMidnightMs(2026, 1, 1), civilMidnightMs(2026, 2, 28)),
+    [
+      '2026-01-05', '2026-01-12', '2026-01-19', '2026-01-26', '2026-01-30',
+      '2026-02-02', '2026-02-09', '2026-02-16', '2026-02-23', '2026-02-27',
+    ],
+  );
+});
+
 test('COUNT is evaluated from series start, not the query window', () => {
   // WEEKLY MO COUNT=2 from 06-08 → only 06-08 (#1) and 06-15 (#2).
   // Window starts at 06-15 so only the 2nd occurrence is in window.
