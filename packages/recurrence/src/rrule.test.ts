@@ -133,6 +133,38 @@ test('MONTHLY BYDAY without ordinal = every occurrence of those weekdays in the 
   );
 });
 
+// July and August 2026 both have 31 days, so day 31 and day -1 are the same date.
+test('MONTHLY BYMONTHDAY=31,-1 yields each date once', () => {
+  assert.deepEqual(
+    datesOf(
+      'FREQ=MONTHLY;BYMONTHDAY=31,-1',
+      civilMidnightMs(2026, 7, 1),
+      civilMidnightMs(2026, 8, 31),
+    ),
+    ['2026-07-31', '2026-08-31'],
+  );
+});
+
+// 2026-06-01 is a Monday: it is both "every Monday" and "the first Monday".
+test('MONTHLY BYDAY=MO,1MO yields each date once', () => {
+  assert.deepEqual(
+    datesOf('FREQ=MONTHLY;BYDAY=MO,1MO', civilMidnightMs(2026, 6, 1), civilMidnightMs(2026, 6, 30)),
+    ['2026-06-01', '2026-06-08', '2026-06-15', '2026-06-22', '2026-06-29'],
+  );
+});
+
+// COUNT counts occurrences, so a duplicate would use up the count early.
+test('MONTHLY BYMONTHDAY=31,-1;COUNT=2 reaches the second month', () => {
+  assert.deepEqual(
+    datesOf(
+      'FREQ=MONTHLY;BYMONTHDAY=31,-1;COUNT=2',
+      civilMidnightMs(2026, 7, 1),
+      civilMidnightMs(2026, 12, 31),
+    ),
+    ['2026-07-31', '2026-08-31'],
+  );
+});
+
 test('MONTHLY BYSETPOS=1 with BYDAY=MO,FR picks the first weekday hit in the month', () => {
   // In Jan 2026: first MO=5, first FR=2 → sorted candidates [2, 5] → BYSETPOS=1 → Jan 2.
   const JAN_2 = civilMidnightMs(2026, 1, 2);

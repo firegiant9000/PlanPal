@@ -292,7 +292,9 @@ function expandMonthCandidates(year: number, month: number, rule: ParsedRule): n
     // Caller is responsible for passing `startDay` via `rule`'s context; handled below.
   }
 
-  return candidates.sort((a, b) => a - b);
+  // Overlapping lists (BYMONTHDAY=31,-1 or BYDAY=MO,1MO) can name a day twice.
+  // RFC 5545 recurrence sets hold no duplicates, and COUNT would burn on them.
+  return [...new Set(candidates)].sort((a, b) => a - b);
 }
 
 // ---------------------------------------------------------------------------
