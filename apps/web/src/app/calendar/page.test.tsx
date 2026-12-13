@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanPalApiError } from '@planpal/api-client';
 import CalendarPage from './page';
@@ -112,8 +112,9 @@ describe('calendar page month changes', () => {
 
     // The month the user already left answers last.
     const [earlierFrom] = range.mock.calls[0] as [string];
-    first.resolve([occurrence('Old month item', earlierFrom)]);
-    await first.promise;
+    await act(async () => {
+      first.resolve([occurrence('Old month item', earlierFrom)]);
+    });
     await waitFor(() => expect(screen.getAllByText('New month item').length).toBeGreaterThan(0));
 
     expect(screen.queryAllByText('Old month item')).toHaveLength(0);
@@ -134,8 +135,9 @@ describe('calendar page month changes', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
     expect((await screen.findAllByText('New month item')).length).toBeGreaterThan(0);
 
-    rejectFirst(new Error('Failed to fetch'));
-    await new Promise((r) => setTimeout(r, 0));
+    await act(async () => {
+      rejectFirst(new Error('Failed to fetch'));
+    });
 
     expect(screen.queryByText(OFFLINE)).not.toBeInTheDocument();
     expect(screen.getAllByText('New month item').length).toBeGreaterThan(0);
