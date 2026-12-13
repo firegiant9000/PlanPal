@@ -25,7 +25,9 @@ describe('sign-up page', () => {
     signUpWithPassword.mockResolvedValue({ status: 'signed-in', session: {} });
   });
 
-  it('keeps the submit button disabled until email (trimmed) and password are both filled', () => {
+  // A whitespace-only email stays disabled because type="email" sanitization empties it, not
+  // because of page.tsx's trim (see the note on the submit test below).
+  it('keeps the submit button disabled until an email and a password are both filled', () => {
     render(<SignUpPage />);
     const button = screen.getByRole('button', { name: 'Create account' });
     expect(button).toBeDisabled();
