@@ -77,6 +77,18 @@ function timeOf(localDateTime: string | undefined): string {
   return localDateTime === undefined ? '' : localDateTime.slice(11, 16);
 }
 
+const DAY_MS = 86_400_000;
+
+/** Whole days from `a` to `b` (both `YYYY-MM-DD`). UTC, so DST never shifts the count. */
+function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+}
+
+/** `date` moved by `days`, as `YYYY-MM-DD`. Calendar arithmetic only, no time zone. */
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** The repeat controls that describe the event being edited. */
 function initialRepeat(initial: EventFormProps['initial']): {
   repeat: FormRepeat;
@@ -106,6 +118,12 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
   // nothing about why — and forcing a retype invites a typo that silently
   // reschedules an event the user only meant to rename.
   const [date, setDate] = useState(initial?.date ?? initial?.localStart?.slice(0, 10) ?? '');
+  // The end day is its own field, filled from the event when editing so an event
+  // that crosses midnight keeps its end day. Moving the start day moves it by the
+  // same number of days, so it follows until the user picks another end day.
+  const [eventEndDate, setEventEndDate] = useState(
+    initial?.localEnd?.slice(0, 10) ?? initial?.date ?? initial?.localStart?.slice(0, 10) ?? '',
+  );
   const [startTime, setStartTime] = useState(timeOf(initial?.localStart));
   const [endTime, setEndTime] = useState(timeOf(initial?.localEnd));
   // Seeded for the same reason as the times. The update writes every field it is
@@ -119,9 +137,29 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
   const [visibility, setVisibility] = useState<Visibility>(initial?.visibility ?? 'private');
   const [error, setError] = useState<string | null>(null);
 
+  function changeStartDate(next: string) {
+    if (next !== '' && date !== '' && eventEndDate !== '') {
+      setEventEndDate(addDays(eventEndDate, daysBetween(date, next)));
+    } else if (eventEndDate === '') {
+      setEventEndDate(next);
+    }
+    setDate(next);
+  }
+
   function submit() {
-    if (title.trim() === '' || date === '' || startTime === '' || endTime === '') {
+    if (
+      title.trim() === '' ||
+      date === '' ||
+      eventEndDate === '' ||
+      startTime === '' ||
+      endTime === ''
+    ) {
       setError('Title, date and both times are required.');
+      return;
+    }
+    // Same format on both sides, so string order is time order.
+    if (`${eventEndDate}T${endTime}` <= `${date}T${startTime}`) {
+      setError('The end must be after the start.');
       return;
     }
     setError(null);
@@ -129,7 +167,7 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
       title: title.trim(),
       description: description.trim() === '' ? null : description.trim(),
       localStart: `${date}T${startTime}:00`,
-      localEnd: `${date}T${endTime}:00`,
+      localEnd: `${eventEndDate}T${endTime}:00`,
       // The times shown are wall times in the event's own zone, not the browser's.
       timezoneId: initial?.timezoneId ?? timezoneId,
       recurrenceRule:
@@ -175,7 +213,7 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
           style={inputStyle}
           type="date"
           value={date}
-          onChange={(e) => setDate(e.target.value)}
+          onChange={(e) => changeStartDate(e.target.value)}
           aria-label="Date"
         />
       </label>
@@ -188,6 +226,17 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
           value={startTime}
           onChange={(e) => setStartTime(e.target.value)}
           aria-label="Start time"
+        />
+      </label>
+
+      <label style={labelStyle}>
+        End date
+        <input
+          style={inputStyle}
+          type="date"
+          value={eventEndDate}
+          onChange={(e) => setEventEndDate(e.target.value)}
+          aria-label="End date"
         />
       </label>
 
