@@ -4,6 +4,28 @@ import { useSession } from './useSession';
 
 type Session = { access_token: string } | null;
 
+// Records every state-setter call, so a late update is detectable even though
+// renderHook keeps the last value after unmount and React does not warn.
+const setCalls = vi.hoisted(() => [] as unknown[]);
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react')>();
+  return {
+    ...actual,
+    useState: (init: unknown) => {
+      const [state, set] = (actual.useState as (i: unknown) => [unknown, (v: unknown) => void])(
+        init,
+      );
+      return [
+        state,
+        (v: unknown) => {
+          setCalls.push(v);
+          set(v);
+        },
+      ];
+    },
+  };
+});
+
 const getSession = vi.fn<() => Promise<Session>>();
 const onAuthStateChange = vi.fn<(cb: (s: Session) => void) => () => void>();
 const unsubscribe = vi.fn();
@@ -24,9 +46,9 @@ const SESSION = { access_token: 'a' };
 const OTHER_SESSION = { access_token: 'b' };
 
 let authCallback: (s: Session) => void;
-let errorSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  setCalls.length = 0;
   getSession.mockReset();
   unsubscribe.mockReset();
   onAuthStateChange.mockReset();
@@ -34,13 +56,9 @@ beforeEach(() => {
     authCallback = cb;
     return unsubscribe;
   });
-  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
-afterEach(() => {
-  cleanup();
-  errorSpy.mockRestore();
-});
+afterEach(cleanup);
 
 describe('useSession', () => {
   it('starts with no session and loading true', () => {
@@ -85,13 +103,14 @@ describe('useSession', () => {
 
     unmount();
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+    setCalls.length = 0;
 
     await act(async () => {
       d.resolve(SESSION);
     });
+    act(() => authCallback(SESSION));
 
+    expect(setCalls).toEqual([]);
     expect(result.current).toEqual({ session: null, loading: true });
-    expect(errorSpy).not.toHaveBeenCalled();
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });
