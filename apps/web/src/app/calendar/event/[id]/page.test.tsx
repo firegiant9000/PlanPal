@@ -4,18 +4,67 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 const get = vi.fn();
 const update = vi.fn();
+const remove = vi.fn();
 const push = vi.fn();
 vi.mock('next/navigation', () => ({
   useParams: () => ({ id: 'e1' }),
   useRouter: () => ({ push }),
 }));
 vi.mock('../../../../lib/planpalClient', () => ({
-  getPlanPalClient: () => ({ events: { get, update } }),
+  getPlanPalClient: () => ({ events: { get, update, remove } }),
 }));
 
 import EditEventPage from './page';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  get.mockReset();
+  update.mockReset();
+  remove.mockReset();
+  push.mockReset();
+});
+
+const storedEvent = {
+  title: 'Weekly standup',
+  description: null,
+  visibility: 'private',
+  localStart: '2026-09-07T09:00:00',
+  localEnd: '2026-09-07T09:30:00',
+  timezoneId: 'Asia/Tokyo',
+  recurrenceRule: null,
+  isVariableSchedule: false,
+};
+
+it('deletes the event and returns to the calendar', async () => {
+  get.mockResolvedValue(storedEvent);
+  remove.mockResolvedValue(undefined);
+  render(<EditEventPage />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete this event' }));
+
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/calendar'));
+  expect(remove).toHaveBeenCalledWith('e1');
+});
+
+it('shows the error and stays put when delete fails', async () => {
+  get.mockResolvedValue(storedEvent);
+  remove.mockRejectedValue(new Error('Delete refused'));
+  render(<EditEventPage />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Delete this event' }));
+
+  expect(await screen.findByText('Delete refused')).toBeInTheDocument();
+  expect(push).not.toHaveBeenCalled();
+});
+
+it('shows the load error with a way back to the calendar', async () => {
+  get.mockRejectedValue(new Error('Event not found'));
+  render(<EditEventPage />);
+
+  expect(await screen.findByText('Event not found')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Back to calendar' }));
+  expect(push).toHaveBeenCalledWith('/calendar');
+});
 
 it('saves a renamed series with its stored rule and zone', async () => {
   get.mockResolvedValue({
