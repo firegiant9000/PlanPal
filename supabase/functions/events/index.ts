@@ -206,6 +206,11 @@ async function updateEvent(client: DbClient, userId: string, eventId: string, re
   const validation = validateEventPatch(body);
   if (validation) return badRequest(validation);
 
+  if (['local_start', 'recurrence_rule', 'is_variable_schedule'].some((key) => key in patch)) {
+    const refused = await refuseInvertedOverride(client, userId, eventId, patch);
+    if (refused) return refused;
+  }
+
   const { data, error } = await client
     .from('events')
     // Asserted once, here, and only because the patch is assembled key by key
@@ -221,6 +226,69 @@ async function updateEvent(client: DbClient, userId: string, eventId: string, re
   if (error) return dbError(error, 'events:update');
   if (!data) return notFound('Event');
   return ok(toEventModel(data));
+}
+
+/**
+ * Refuses a series edit that would make an edited occurrence end on or before it
+ * starts. An override may store only `localEnd`; its start then follows the
+ * series, so moving the series later can pass it.
+ *
+ * Only newly inverted occurrences count, so a row that was already inverted
+ * does not block unrelated edits. Like the check in `overrideOccurrence`, this
+ * reads before the write, so a concurrent override can still slip past it.
+ */
+async function refuseInvertedOverride(
+  client: DbClient,
+  userId: string,
+  eventId: string,
+  patch: Record<string, unknown>,
+): Promise<Response | null> {
+  const { data: master, error: masterErr } = await client
+    .from('events')
+    .select('*')
+    .eq('id', eventId)
+    .eq('owner_id', userId)
+    .eq('is_master', true)
+    .maybeSingle();
+  if (masterErr) return dbError(masterErr, 'events:update:master');
+  if (!master) return null; // the update itself answers 404
+
+  const { data: overrides, error: overridesErr } = await client
+    .from('events')
+    .select('*')
+    .eq('master_event_id', eventId)
+    .eq('is_cancelled', false)
+    .is('local_start', null)
+    .not('local_end', 'is', null)
+    .order('recurrence_exception_date', { ascending: true });
+  if (overridesErr) return dbError(overridesErr, 'events:update:overrides');
+
+  const before = mapEventRow(master);
+  const after = mapEventRow({ ...master, ...patch } as EventRow);
+  const isInverted = (series: typeof before, override: EventRow, date: string): boolean => {
+    try {
+      const occurrence = expandOccurrences([series, mapEventRow(override)], {
+        from: date,
+        to: date,
+      }).find((o) => o.occurrenceDate === date);
+      return occurrence !== undefined && occurrence.localEnd <= occurrence.localStart;
+    } catch (error) {
+      // A stored rule the engine cannot expand has no occurrence to invert.
+      if (error instanceof UnsupportedRRuleError) return false;
+      throw error;
+    }
+  };
+
+  for (const override of overrides ?? []) {
+    const date = override.recurrence_exception_date;
+    if (!date || !isInverted(after, override, date)) continue;
+    if (isInverted(before, override, date)) continue;
+    return badRequest(
+      `The occurrence on ${date} has its own end time and would end on or before it starts. ` +
+        'Change that occurrence first.',
+    );
+  }
+  return null;
 }
 
 async function deleteEvent(client: DbClient, userId: string, eventId: string) {

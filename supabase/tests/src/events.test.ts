@@ -200,6 +200,96 @@ describe('PATCH /events/{id}', () => {
   });
 });
 
+describe('PATCH /events/{id} against edited occurrences', () => {
+  const DATE = '2026-09-14';
+
+  /** A weekly 10:00-11:00 series whose 14 Sep occurrence had `override` applied. */
+  async function seriesWith(override: Record<string, unknown>): Promise<string> {
+    const master = expectOk(
+      await callFn<Record<string, unknown>>('events', {
+        method: 'POST',
+        token: user.accessToken,
+        body: eventFixture({
+          localStart: '2026-09-07T10:00:00',
+          localEnd: '2026-09-07T11:00:00',
+          recurrenceRule: 'FREQ=WEEKLY;BYDAY=MO',
+        }),
+      }),
+      201,
+    );
+    expectOk(
+      await callFn(`events/${master.id}/occurrences/${DATE}`, {
+        method: 'PATCH',
+        token: user.accessToken,
+        body: override,
+      }),
+    );
+    return master.id as string;
+  }
+
+  const patch = (id: string, body: Record<string, unknown>) =>
+    callFn<Record<string, unknown>>(`events/${id}`, {
+      method: 'PATCH',
+      token: user.accessToken,
+      body,
+    });
+
+  it('400s a new time that would end an edited occurrence before it starts', async () => {
+    const id = await seriesWith({ localEnd: `${DATE}T10:30:00` });
+    const res = await patch(id, {
+      title: 'Moved',
+      localStart: '2026-09-07T14:00:00',
+      localEnd: '2026-09-07T15:00:00',
+    });
+    const error = expectErr(res, 400);
+    expect(error.code).toBe('VALIDATION_ERROR');
+    expect(error.message).toContain(DATE);
+
+    const stored = expectOk(
+      await callFn<Record<string, unknown>>(`events/${id}`, { token: user.accessToken }),
+    );
+    expect(stored.localStart).toBe('2026-09-07T10:00:00');
+    expect(stored.title).not.toBe('Moved');
+  });
+
+  it('allows a new time the edited occurrence can still hold', async () => {
+    const id = await seriesWith({ localEnd: `${DATE}T10:30:00` });
+    expectOk(await patch(id, { localStart: '2026-09-07T09:00:00' }));
+  });
+
+  it('allows any new time when the occurrence has its own start', async () => {
+    const id = await seriesWith({ localStart: `${DATE}T08:00:00`, localEnd: `${DATE}T08:30:00` });
+    expectOk(
+      await patch(id, { localStart: '2026-09-07T14:00:00', localEnd: '2026-09-07T15:00:00' }),
+    );
+  });
+
+  it('ignores an edited occurrence the new rule no longer produces', async () => {
+    const id = await seriesWith({ localEnd: `${DATE}T10:30:00` });
+    expectOk(
+      await patch(id, {
+        localStart: '2026-09-08T14:00:00',
+        localEnd: '2026-09-08T15:00:00',
+        recurrenceRule: 'FREQ=WEEKLY;BYDAY=TU',
+      }),
+    );
+  });
+
+  it('ignores a cancelled occurrence', async () => {
+    const id = await seriesWith({ localEnd: `${DATE}T10:30:00` });
+    expectOk(
+      await callFn(`events/${id}/occurrences/${DATE}`, {
+        method: 'DELETE',
+        token: user.accessToken,
+      }),
+      202,
+    );
+    expectOk(
+      await patch(id, { localStart: '2026-09-07T14:00:00', localEnd: '2026-09-07T15:00:00' }),
+    );
+  });
+});
+
 describe('DELETE /events/{id}', () => {
   it('deletes an owned event and 404s the second time', async () => {
     const created = expectOk(
