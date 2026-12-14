@@ -282,3 +282,63 @@ test('a title-only override on a variable master does not invent times', () => {
   const out = expandOccurrences(records, { from: '2026-06-08', to: '2026-06-30' });
   assert.equal(out.length, 0);
 });
+
+test('an all-occurrences master edit re-times every occurrence to the new wall time across a DST fall-back', () => {
+  // Daily series anchored 2026-10-30; clocks go back in America/New_York on 2026-11-01.
+  const before = master({
+    localStart: '2026-10-30T09:30:00',
+    localEnd: '2026-10-30T10:00:00',
+    recurrenceRule: 'FREQ=DAILY',
+  });
+  // The edge function's all-occurrences edit rewrites only the master row's local times.
+  const after = master({
+    localStart: '2026-10-30T10:00:00',
+    localEnd: '2026-10-30T10:30:00',
+    recurrenceRule: 'FREQ=DAILY',
+  });
+  const window = { from: '2026-10-31', to: '2026-11-02' };
+  const view = (out: ReturnType<typeof expandOccurrences>) =>
+    out.map((o) => ({ date: o.occurrenceDate, local: o.localStart, utc: o.utcStart }));
+
+  assert.deepEqual(view(expandOccurrences([before], window)), [
+    { date: '2026-10-31', local: '2026-10-31T09:30:00', utc: '2026-10-31T13:30:00Z' }, // EDT
+    { date: '2026-11-01', local: '2026-11-01T09:30:00', utc: '2026-11-01T14:30:00Z' }, // EST
+    { date: '2026-11-02', local: '2026-11-02T09:30:00', utc: '2026-11-02T14:30:00Z' }, // EST
+  ]);
+
+  // After the edit every occurrence, past and future, sits at the new wall time.
+  assert.deepEqual(view(expandOccurrences([after], window)), [
+    { date: '2026-10-31', local: '2026-10-31T10:00:00', utc: '2026-10-31T14:00:00Z' }, // EDT
+    { date: '2026-11-01', local: '2026-11-01T10:00:00', utc: '2026-11-01T15:00:00Z' }, // EST
+    { date: '2026-11-02', local: '2026-11-02T10:00:00', utc: '2026-11-02T15:00:00Z' }, // EST
+  ]);
+});
+
+test('an override keeps its own time whether or not the master was edited, across a DST fall-back', () => {
+  const series = (localStart: string, localEnd: string) =>
+    master({ localStart, localEnd, recurrenceRule: 'FREQ=DAILY' });
+  const original = series('2026-10-30T09:30:00', '2026-10-30T10:00:00');
+  const edited = series('2026-10-30T10:00:00', '2026-10-30T10:30:00');
+  const override = exception({
+    recurrenceExceptionDate: '2026-11-01',
+    localStart: '2026-11-01T08:00:00',
+    localEnd: '2026-11-01T08:30:00',
+    timezoneId: 'America/New_York',
+  });
+  const window = { from: '2026-10-31', to: '2026-11-02' };
+  const view = (out: ReturnType<typeof expandOccurrences>) =>
+    out.map((o) => ({ date: o.occurrenceDate, local: o.localStart, utc: o.utcStart, ex: o.isException }));
+  // The override is 08:00 EST (clocks went back at 02:00) = 13:00Z in both cases.
+  const overrideRow = { date: '2026-11-01', local: '2026-11-01T08:00:00', utc: '2026-11-01T13:00:00Z', ex: true };
+
+  assert.deepEqual(view(expandOccurrences([original, override], window)), [
+    { date: '2026-10-31', local: '2026-10-31T09:30:00', utc: '2026-10-31T13:30:00Z', ex: false },
+    overrideRow,
+    { date: '2026-11-02', local: '2026-11-02T09:30:00', utc: '2026-11-02T14:30:00Z', ex: false },
+  ]);
+  assert.deepEqual(view(expandOccurrences([edited, override], window)), [
+    { date: '2026-10-31', local: '2026-10-31T10:00:00', utc: '2026-10-31T14:00:00Z', ex: false },
+    overrideRow,
+    { date: '2026-11-02', local: '2026-11-02T10:00:00', utc: '2026-11-02T15:00:00Z', ex: false },
+  ]);
+});
