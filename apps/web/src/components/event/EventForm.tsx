@@ -1,7 +1,12 @@
 'use client';
 
 import { useState, type CSSProperties } from 'react';
-import { buildRRule, type RepeatSelection, type EndRepeatSelection } from '@planpal/recurrence';
+import {
+  buildRRule,
+  selectionFromRRule,
+  type RepeatSelection,
+  type EndRepeatSelection,
+} from '@planpal/recurrence';
 import type { Visibility } from '@planpal/types';
 import { theme } from '@planpal/ui';
 import { Button } from '../Button';
@@ -34,6 +39,9 @@ interface EventFormProps {
   onCancel: () => void;
   submitting?: boolean;
 }
+
+/** `custom` is a stored rule the options below cannot express. It is only ever kept. */
+type FormRepeat = RepeatSelection | 'custom';
 
 const REPEAT_OPTIONS: { value: RepeatSelection; label: string }[] = [
   { value: 'none', label: 'Does not repeat' },
@@ -69,6 +77,27 @@ function timeOf(localDateTime: string | undefined): string {
   return localDateTime === undefined ? '' : localDateTime.slice(11, 16);
 }
 
+/** The repeat controls that describe the event being edited. */
+function initialRepeat(initial: EventFormProps['initial']): {
+  repeat: FormRepeat;
+  endRepeat: EndRepeatSelection;
+  endDate: string;
+  count: string;
+} {
+  const none = { endRepeat: 'never' as const, endDate: '', count: '' };
+  if (initial?.isVariableSchedule === true) return { repeat: 'variable', ...none };
+  const rule = initial?.recurrenceRule ?? null;
+  if (rule === null) return { repeat: 'none', ...none };
+  const selection = selectionFromRRule(rule);
+  if (selection === null) return { repeat: 'custom', ...none };
+  return {
+    repeat: selection.repeat,
+    endRepeat: selection.endRepeat,
+    endDate: selection.endDate ?? '',
+    count: String(selection.count ?? ''),
+  };
+}
+
 export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting }: EventFormProps) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -79,10 +108,14 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
   const [date, setDate] = useState(initial?.date ?? initial?.localStart?.slice(0, 10) ?? '');
   const [startTime, setStartTime] = useState(timeOf(initial?.localStart));
   const [endTime, setEndTime] = useState(timeOf(initial?.localEnd));
-  const [repeat, setRepeat] = useState<RepeatSelection>('none');
-  const [endRepeat, setEndRepeat] = useState<EndRepeatSelection>('never');
-  const [endDate, setEndDate] = useState('');
-  const [count, setCount] = useState('');
+  // Seeded for the same reason as the times. The update writes every field it is
+  // sent, so a form that opened on "Does not repeat" turned a series into a
+  // one-off when the user only renamed it.
+  const [stored] = useState(() => initialRepeat(initial));
+  const [repeat, setRepeat] = useState<FormRepeat>(stored.repeat);
+  const [endRepeat, setEndRepeat] = useState<EndRepeatSelection>(stored.endRepeat);
+  const [endDate, setEndDate] = useState(stored.endDate);
+  const [count, setCount] = useState(stored.count);
   const [visibility, setVisibility] = useState<Visibility>(initial?.visibility ?? 'private');
   const [error, setError] = useState<string | null>(null);
 
@@ -97,8 +130,12 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
       description: description.trim() === '' ? null : description.trim(),
       localStart: `${date}T${startTime}:00`,
       localEnd: `${date}T${endTime}:00`,
-      timezoneId,
-      recurrenceRule: buildRRule({ repeat, endRepeat, endDate, count }),
+      // The times shown are wall times in the event's own zone, not the browser's.
+      timezoneId: initial?.timezoneId ?? timezoneId,
+      recurrenceRule:
+        repeat === 'custom'
+          ? (initial?.recurrenceRule ?? null)
+          : buildRRule({ repeat, endRepeat, endDate, count }),
       isVariableSchedule: repeat === 'variable',
       visibility,
     });
@@ -170,9 +207,12 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
         <select
           style={inputStyle}
           value={repeat}
-          onChange={(e) => setRepeat(e.target.value as RepeatSelection)}
+          onChange={(e) => setRepeat(e.target.value as FormRepeat)}
           aria-label="Repeats"
         >
+          {stored.repeat === 'custom' ? (
+            <option value="custom">Custom (keep the current rule)</option>
+          ) : null}
           {REPEAT_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -181,7 +221,7 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
         </select>
       </label>
 
-      {repeat !== 'none' && repeat !== 'variable' ? (
+      {repeat !== 'none' && repeat !== 'variable' && repeat !== 'custom' ? (
         <>
           <label style={labelStyle}>
             Ends

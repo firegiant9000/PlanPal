@@ -9,6 +9,7 @@ export { expandOccurrences } from './expand.js';
 export { parseRRule, occurrenceDates, type ParsedRule } from './rrule.js';
 export {
   buildRRule,
+  selectionFromRRule,
   type RRuleSelection,
   type RepeatSelection,
   type EndRepeatSelection,

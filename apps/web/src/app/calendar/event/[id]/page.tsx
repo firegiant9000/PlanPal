@@ -41,6 +41,10 @@ export default function EditEventPage() {
           localStart: event.localStart,
           localEnd: event.localEnd,
           date: event.localStart.slice(0, 10),
+          // So do these: the form submits all three, and the update stores them.
+          timezoneId: event.timezoneId,
+          recurrenceRule: event.recurrenceRule ?? null,
+          isVariableSchedule: event.isVariableSchedule,
         });
       })
       .catch((e: unknown) => {

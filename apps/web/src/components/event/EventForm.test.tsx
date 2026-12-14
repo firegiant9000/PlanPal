@@ -79,6 +79,70 @@ describe('EventForm', () => {
     });
   });
 
+  describe('editing a series', () => {
+    const series = {
+      title: 'Weekly standup',
+      localStart: '2026-09-07T09:00:00',
+      localEnd: '2026-09-07T09:30:00',
+      date: '2026-09-07',
+      timezoneId: 'America/New_York',
+      isVariableSchedule: false,
+    };
+
+    function edit(initial: object, change: () => void) {
+      const onSubmit = vi.fn().mockResolvedValue(undefined);
+      render(
+        <EventForm
+          timezoneId="Europe/London"
+          initial={{ ...series, ...initial }}
+          onSubmit={onSubmit}
+          onCancel={() => {}}
+        />,
+      );
+      change();
+      fireEvent.click(screen.getByRole('button', { name: 'Save event' }));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+      return onSubmit.mock.calls[0]![0];
+    }
+    const rename = () =>
+      fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Team standup' } });
+    const choose = (value: string) =>
+      fireEvent.change(screen.getByLabelText('Repeats'), { target: { value } });
+
+    it.each([
+      'FREQ=WEEKLY',
+      'FREQ=WEEKLY;INTERVAL=2;COUNT=8',
+      'FREQ=DAILY;UNTIL=20261231',
+      // Not expressible in the form, so it must survive as it is.
+      'FREQ=WEEKLY;BYDAY=MO,WE',
+      'FREQ=MONTHLY;BYDAY=-1FR',
+    ])('keeps %s and the zone when only the title changes', (recurrenceRule) => {
+      expect(edit({ recurrenceRule }, rename)).toMatchObject({
+        title: 'Team standup',
+        recurrenceRule,
+        timezoneId: 'America/New_York',
+        isVariableSchedule: false,
+      });
+    });
+
+    it('keeps a variable schedule', () => {
+      expect(edit({ recurrenceRule: null, isVariableSchedule: true }, rename)).toMatchObject({
+        recurrenceRule: null,
+        isVariableSchedule: true,
+      });
+    });
+
+    it('still lets the user change or remove the rule', () => {
+      expect(edit({ recurrenceRule: 'FREQ=WEEKLY' }, () => choose('none'))).toMatchObject({
+        recurrenceRule: null,
+      });
+      cleanup();
+      expect(
+        edit({ recurrenceRule: 'FREQ=WEEKLY;BYDAY=MO,WE' }, () => choose('daily')),
+      ).toMatchObject({ recurrenceRule: 'FREQ=DAILY' });
+    });
+  });
+
   it('refuses to submit without a title', () => {
     const onSubmit = vi.fn();
     render(<EventForm timezoneId="America/New_York" onSubmit={onSubmit} onCancel={() => {}} />);

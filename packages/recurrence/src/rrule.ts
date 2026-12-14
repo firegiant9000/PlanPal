@@ -530,3 +530,44 @@ export function buildRRule(selection: RRuleSelection): string | null {
 
   return rule;
 }
+
+/**
+ * The inverse of `buildRRule` for an edit form: the selection that describes a
+ * stored rule, or `null` when the form's choices cannot express it (a BYDAY
+ * list, INTERVAL=3, an UNTIL with a time of day) or it does not parse. A caller
+ * that gets `null` must keep the stored rule, not replace it.
+ *
+ * A selection is returned only if rebuilding it parses to the same rule, so a
+ * rule part added to the parser later cannot be dropped silently here.
+ */
+export function selectionFromRRule(rule: string): RRuleSelection | null {
+  let parsed: ParsedRule;
+  try {
+    parsed = parseRRule(rule);
+  } catch {
+    return null;
+  }
+
+  const repeat = REPEATS.find((r) => {
+    const base = parseRRule(FREQ_FOR[r]);
+    return base.freq === parsed.freq && base.interval === parsed.interval;
+  });
+  if (repeat === undefined) return null;
+
+  const selection: RRuleSelection =
+    parsed.count !== null
+      ? { repeat, endRepeat: 'aftercount', count: String(parsed.count) }
+      : parsed.untilMs !== null
+        ? {
+            repeat,
+            endRepeat: 'ondate',
+            endDate: new Date(parsed.untilMs).toISOString().slice(0, 10),
+          }
+        : { repeat, endRepeat: 'never' };
+
+  const rebuilt = buildRRule(selection);
+  if (rebuilt === null) return null;
+  return JSON.stringify(parseRRule(rebuilt)) === JSON.stringify(parsed) ? selection : null;
+}
+
+const REPEATS = ['daily', 'weekly', 'biweekly', 'monthly', 'yearly'] as const;
