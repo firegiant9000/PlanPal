@@ -58,4 +58,29 @@ describe('OccurrenceSheet', () => {
     expect(a.updateMaster).not.toHaveBeenCalled();
     expect(a.overrideOccurrence).not.toHaveBeenCalled();
   });
+
+  it('shows and saves the times of the newly selected occurrence after a rerender', () => {
+    const a = actions();
+    const next: WebOccurrence = {
+      ...occurrence,
+      occurrenceDate: '2026-09-21',
+      localStart: '2026-09-21T14:00:00',
+      localEnd: '2026-09-21T15:00:00',
+    };
+    const { rerender } = render(
+      <OccurrenceSheet occurrence={occurrence} {...a} onClose={() => {}} />,
+    );
+
+    rerender(<OccurrenceSheet occurrence={next} {...a} onClose={() => {}} />);
+
+    expect(screen.getByLabelText('Start time')).toHaveValue('14:00');
+    expect(screen.getByLabelText('End time')).toHaveValue('15:00');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save this occurrence' }));
+
+    expect(a.overrideOccurrence).toHaveBeenCalledWith('evt-1', '2026-09-21', {
+      localStart: '2026-09-21T14:00:00',
+      localEnd: '2026-09-21T15:00:00',
+    });
+  });
 });
