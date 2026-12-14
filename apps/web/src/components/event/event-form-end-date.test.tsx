@@ -83,6 +83,48 @@ describe('EventForm end date', () => {
     expect(screen.getByLabelText('End date')).toHaveValue('2026-09-09');
   });
 
+  it('does not throw on an unparsable start date and leaves the end alone', () => {
+    setup({ title: 'x', localStart: '2026-09-07T09:00:00', localEnd: '2026-09-08T10:00:00' });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '202609-09-07' } });
+    expect(screen.getByLabelText('End date')).toHaveValue('2026-09-08');
+  });
+
+  it('keeps the offset when the start date is cleared and then set again', () => {
+    setup({ title: 'x', localStart: '2026-09-07T09:00:00', localEnd: '2026-09-08T10:00:00' });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-09-10' } });
+    expect(screen.getByLabelText('End date')).toHaveValue('2026-09-11');
+  });
+
+  it('stops following the start once the user sets the end date', () => {
+    const onSubmit = setup();
+    fill('2026-09-07', '09:00', '10:00');
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2026-09-09' } });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-09-10' } });
+    expect(screen.getByLabelText('End date')).toHaveValue('2026-09-09');
+    save();
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText('The end must be after the start.')).toBeInTheDocument();
+  });
+
+  it('rolls over a month and year boundary', () => {
+    const onSubmit = setup();
+    fill('2026-12-30', '23:00', '01:00');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-31' } });
+    fireEvent.change(screen.getByLabelText('End date'), { target: { value: '2027-01-01' } });
+    save();
+    expect(onSubmit.mock.calls[0]![0]).toMatchObject({
+      localStart: '2026-12-31T23:00:00',
+      localEnd: '2027-01-01T01:00:00',
+    });
+  });
+
+  it('shifts across a year boundary when the start moves', () => {
+    setup({ title: 'x', localStart: '2026-12-30T23:00:00', localEnd: '2026-12-31T01:00:00' });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-31' } });
+    expect(screen.getByLabelText('End date')).toHaveValue('2027-01-01');
+  });
+
   it('refuses an end before the start with a message', () => {
     const onSubmit = setup();
     fill('2026-09-07', '23:00', '01:00');
