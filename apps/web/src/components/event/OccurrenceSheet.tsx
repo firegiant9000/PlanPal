@@ -33,7 +33,16 @@ function timeOf(localDateTime: string): string {
   return localDateTime.slice(11, 16);
 }
 
-export function OccurrenceSheet({
+/**
+ * Keyed on the occurrence identity so selecting a different occurrence re-seeds
+ * the time inputs and resets busy/error, instead of keeping the first one's state.
+ */
+export function OccurrenceSheet(props: OccurrenceSheetProps) {
+  const { eventId, occurrenceDate } = props.occurrence;
+  return <OccurrenceSheetInner key={`${eventId}:${occurrenceDate}`} {...props} />;
+}
+
+function OccurrenceSheetInner({
   occurrence,
   overrideOccurrence,
   cancelOccurrence,
