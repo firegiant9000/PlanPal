@@ -15,6 +15,7 @@ export { expandOccurrences } from './expand.ts';
 export { parseRRule, occurrenceDates, type ParsedRule } from './rrule.ts';
 export {
   buildRRule,
+  selectionFromRRule,
   type RRuleSelection,
   type RepeatSelection,
   type EndRepeatSelection,

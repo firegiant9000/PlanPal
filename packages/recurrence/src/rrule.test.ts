@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRRule, civilMidnightMs, occurrenceDates, parseRRule } from './rrule.js';
+import {
+  buildRRule,
+  civilMidnightMs,
+  occurrenceDates,
+  parseRRule,
+  selectionFromRRule,
+} from './rrule.js';
 import { UnsupportedRRuleError } from './types.js';
 
 // 2026-06-08 is a Monday.
@@ -309,4 +315,32 @@ test('biweekly is a weekly rule with INTERVAL=2, and BYDAY still applies', () =>
     buildRRule({ repeat: 'biweekly', byDay: ['TU'], endRepeat: 'never' }),
     'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU',
   );
+});
+
+test('selectionFromRRule recovers every selection the form can build', () => {
+  const endings = [
+    { endRepeat: 'never' as const },
+    { endRepeat: 'ondate' as const, endDate: '2026-12-31' },
+    { endRepeat: 'aftercount' as const, count: '5' },
+  ];
+  for (const repeat of ['daily', 'weekly', 'biweekly', 'monthly', 'yearly'] as const) {
+    for (const ending of endings) {
+      const selection = { repeat, ...ending };
+      assert.deepEqual(selectionFromRRule(buildRRule(selection)!), selection);
+    }
+  }
+});
+
+test('selectionFromRRule returns null for a rule the form cannot express', () => {
+  for (const rule of [
+    'FREQ=WEEKLY;BYDAY=MO,WE',
+    'FREQ=WEEKLY;INTERVAL=3',
+    'FREQ=MONTHLY;BYDAY=2MO',
+    'FREQ=MONTHLY;BYMONTHDAY=-1',
+    'FREQ=WEEKLY;INTERVAL=2;WKST=SU',
+    'FREQ=DAILY;UNTIL=20261231T120000Z',
+    'FREQ=HOURLY',
+  ]) {
+    assert.equal(selectionFromRRule(rule), null, rule);
+  }
 });
