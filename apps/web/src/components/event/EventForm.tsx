@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import {
   buildRRule,
   selectionFromRRule,
@@ -84,6 +84,11 @@ function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
 }
 
+/** A real `YYYY-MM-DD` date that parses. */
+function isValidDate(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(`${value}T00:00:00Z`));
+}
+
 /** `date` moved by `days`, as `YYYY-MM-DD`. Calendar arithmetic only, no time zone. */
 function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
@@ -124,6 +129,9 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
   const [eventEndDate, setEventEndDate] = useState(
     initial?.localEnd?.slice(0, 10) ?? initial?.date ?? initial?.localStart?.slice(0, 10) ?? '',
   );
+  // Until the user edits the end date themselves it follows the start date.
+  const [endEdited, setEndEdited] = useState(false);
+  const lastValidStart = useRef(isValidDate(date) ? date : '');
   const [startTime, setStartTime] = useState(timeOf(initial?.localStart));
   const [endTime, setEndTime] = useState(timeOf(initial?.localEnd));
   // Seeded for the same reason as the times. The update writes every field it is
@@ -138,10 +146,18 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
   const [error, setError] = useState<string | null>(null);
 
   function changeStartDate(next: string) {
-    if (next !== '' && date !== '' && eventEndDate !== '') {
-      setEventEndDate(addDays(eventEndDate, daysBetween(date, next)));
-    } else if (eventEndDate === '') {
-      setEventEndDate(next);
+    // Only a valid date moves the end. A cleared or half-typed date leaves it
+    // alone, and the last valid start stays the reference for the offset.
+    if (isValidDate(next)) {
+      if (!endEdited) {
+        const from = lastValidStart.current;
+        if (from !== '' && isValidDate(eventEndDate)) {
+          setEventEndDate(addDays(eventEndDate, daysBetween(from, next)));
+        } else if (eventEndDate === '') {
+          setEventEndDate(next);
+        }
+      }
+      lastValidStart.current = next;
     }
     setDate(next);
   }
@@ -235,7 +251,10 @@ export function EventForm({ timezoneId, initial, onSubmit, onCancel, submitting 
           style={inputStyle}
           type="date"
           value={eventEndDate}
-          onChange={(e) => setEventEndDate(e.target.value)}
+          onChange={(e) => {
+            setEndEdited(true);
+            setEventEndDate(e.target.value);
+          }}
           aria-label="End date"
         />
       </label>
