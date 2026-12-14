@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanPalApiError } from '../errors';
+import type { Http } from '../http';
 import { createParseResource } from './parse';
 
 /**
@@ -72,5 +73,43 @@ describe('ParseResource.upload', () => {
       .catch((e: unknown) => e);
 
     expect((error as PlanPalApiError).code).toBe('RATE_LIMITED');
+  });
+});
+
+describe('ParseResource routes through Http', () => {
+  function fakeHttp(response: unknown) {
+    const json = vi.fn().mockResolvedValue(response);
+    return { json, http: { json } as unknown as Http };
+  }
+
+  it('getUploadUrl POSTs to parse/upload-url and returns what Http returned', async () => {
+    const payload = { storagePath: 'user-1/shot.jpg' };
+    const { json, http } = fakeHttp(payload);
+
+    const result = await createParseResource(http).getUploadUrl();
+
+    expect(json).toHaveBeenCalledWith('parse/upload-url', { method: 'POST' });
+    expect(result).toEqual(payload);
+  });
+
+  it('enqueue POSTs the input to parse and returns what Http returned', async () => {
+    const input = { storagePath: 'user-1/shot.jpg' };
+    const job = { id: 'job-1', status: 'queued' };
+    const { json, http } = fakeHttp(job);
+
+    const result = await createParseResource(http).enqueue(input);
+
+    expect(json).toHaveBeenCalledWith('parse', { method: 'POST', body: input });
+    expect(result).toEqual(job);
+  });
+
+  it('getJob GETs parse/<encoded id> and returns what Http returned', async () => {
+    const job = { id: 'a/b c', status: 'done' };
+    const { json, http } = fakeHttp(job);
+
+    const result = await createParseResource(http).getJob('a/b c');
+
+    expect(json).toHaveBeenCalledWith('parse/a%2Fb%20c');
+    expect(result).toEqual(job);
   });
 });

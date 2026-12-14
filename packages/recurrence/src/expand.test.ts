@@ -151,6 +151,37 @@ test('an override does not change the occurrence date key', () => {
   assert.equal(moved.localStart, '2026-06-11T08:00:00');
 });
 
+test('the window matches an override by its series date, not its moved date', () => {
+  // Weekly MO,WE,FR from 06-08. Window 06-11..06-14 holds only the Fri 06-12 series date.
+  const records = [
+    master({}),
+    // Wed 06-10 (series date outside the window) moved INTO the window on 06-12.
+    exception({
+      recurrenceExceptionDate: '2026-06-10',
+      localStart: '2026-06-12T15:00:00',
+      localEnd: '2026-06-12T15:15:00',
+      timezoneId: 'America/New_York',
+    }),
+    // Fri 06-12 (series date inside the window) moved OUT of the window to 06-09.
+    exception({
+      id: 'eeeeeeee-0000-0000-0000-000000000001',
+      recurrenceExceptionDate: '2026-06-12',
+      localStart: '2026-06-09T08:00:00',
+      localEnd: '2026-06-09T08:15:00',
+      timezoneId: 'America/New_York',
+    }),
+  ];
+  const out = expandOccurrences(records, { from: '2026-06-11', to: '2026-06-14' });
+
+  // Exactly one occurrence: the 06-12 series date, shown at its moved time.
+  assert.equal(out.length, 1);
+  assert.equal(out[0]!.occurrenceDate, '2026-06-12');
+  assert.equal(out[0]!.localStart, '2026-06-09T08:00:00');
+  // The override moved in from 06-10 is not returned: its series date is outside the window.
+  assert.equal(out.some((o) => o.occurrenceDate === '2026-06-10'), false);
+  assert.equal(out.some((o) => o.localStart === '2026-06-12T15:00:00'), false);
+});
+
 test('range validation rejects reversed and oversized windows', () => {
   assert.throws(() => expandOccurrences([], { from: '2026-06-10', to: '2026-06-08' }), RecurrenceRangeError);
   assert.throws(() => expandOccurrences([], { from: '2026-01-01', to: '2026-12-31' }), RecurrenceRangeError);
