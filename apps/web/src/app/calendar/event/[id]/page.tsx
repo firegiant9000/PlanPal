@@ -23,7 +23,10 @@ export default function EditEventPage() {
   const [initial, setInitial] = useState<(Partial<EventFormValues> & { date?: string }) | null>(
     null,
   );
-  const [error, setError] = useState<string | null>(null);
+  // A failed load replaces the page; a failed save or delete must not, or the
+  // user's edits are lost with the form.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -48,17 +51,17 @@ export default function EditEventPage() {
         });
       })
       .catch((e: unknown) => {
-        if (active) setError(e instanceof Error ? e.message : 'Could not load the event.');
+        if (active) setLoadError(e instanceof Error ? e.message : 'Could not load the event.');
       });
     return () => {
       active = false;
     };
   }, [id]);
 
-  if (error !== null) {
+  if (loadError !== null) {
     return (
       <main style={pageStyle}>
-        <Text color="danger">{error}</Text>
+        <Text color="danger">{loadError}</Text>
         <Button label="Back to calendar" variant="secondary" onPress={() => router.push('/calendar')} />
       </main>
     );
@@ -78,6 +81,12 @@ export default function EditEventPage() {
         Edit event
       </Text>
 
+      {actionError !== null && (
+        <div role="alert">
+          <Text color="danger">{actionError}</Text>
+        </div>
+      )}
+
       <EventForm
         timezoneId={Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'America/New_York'}
         initial={initial}
@@ -85,11 +94,12 @@ export default function EditEventPage() {
         onCancel={() => router.push('/calendar')}
         onSubmit={async (values) => {
           setBusy(true);
+          setActionError(null);
           try {
             await getPlanPalClient().events.update(id, values);
             router.push('/calendar');
           } catch (e) {
-            setError(e instanceof Error ? e.message : 'Could not save the event.');
+            setActionError(e instanceof Error ? e.message : 'Could not save the event.');
           } finally {
             setBusy(false);
           }
@@ -104,11 +114,12 @@ export default function EditEventPage() {
           // Deletes the whole series, which is why it is not offered from the
           // day view — a mis-click there would destroy every occurrence.
           setBusy(true);
+          setActionError(null);
           void getPlanPalClient()
             .events.remove(id)
             .then(() => router.push('/calendar'))
             .catch((e: unknown) =>
-              setError(e instanceof Error ? e.message : 'Could not delete the event.'),
+              setActionError(e instanceof Error ? e.message : 'Could not delete the event.'),
             )
             .finally(() => setBusy(false));
         }}
