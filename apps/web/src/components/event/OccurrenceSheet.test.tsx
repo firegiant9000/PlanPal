@@ -48,6 +48,35 @@ describe('OccurrenceSheet', () => {
     expect(a.cancelOccurrence).not.toHaveBeenCalled();
   });
 
+  it('keeps an overnight occurrence ending on the next day when only the start changes', () => {
+    const a = actions();
+    const overnight: WebOccurrence = {
+      ...occurrence,
+      localStart: '2026-09-14T23:00:00',
+      localEnd: '2026-09-15T01:00:00',
+    };
+    render(<OccurrenceSheet occurrence={overnight} {...a} onClose={() => {}} />);
+
+    fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '22:30' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save this occurrence' }));
+
+    expect(a.overrideOccurrence).toHaveBeenCalledWith('evt-1', '2026-09-14', {
+      localStart: '2026-09-14T22:30:00',
+      localEnd: '2026-09-15T01:00:00',
+    });
+  });
+
+  it('refuses to save when the end is not after the start', () => {
+    const a = actions();
+    render(<OccurrenceSheet occurrence={occurrence} {...a} onClose={() => {}} />);
+
+    fireEvent.change(screen.getByLabelText('End time'), { target: { value: '09:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save this occurrence' }));
+
+    expect(screen.getByText('The end must be after the start.')).toBeInTheDocument();
+    expect(a.overrideOccurrence).not.toHaveBeenCalled();
+  });
+
   it('cancels exactly one date, and does not delete the series', async () => {
     const a = actions();
     render(<OccurrenceSheet occurrence={occurrence} {...a} onClose={() => {}} />);
@@ -57,5 +86,30 @@ describe('OccurrenceSheet', () => {
     expect(a.cancelOccurrence).toHaveBeenCalledWith('evt-1', '2026-09-14');
     expect(a.updateMaster).not.toHaveBeenCalled();
     expect(a.overrideOccurrence).not.toHaveBeenCalled();
+  });
+
+  it('shows and saves the times of the newly selected occurrence after a rerender', () => {
+    const a = actions();
+    const next: WebOccurrence = {
+      ...occurrence,
+      occurrenceDate: '2026-09-21',
+      localStart: '2026-09-21T14:00:00',
+      localEnd: '2026-09-21T15:00:00',
+    };
+    const { rerender } = render(
+      <OccurrenceSheet occurrence={occurrence} {...a} onClose={() => {}} />,
+    );
+
+    rerender(<OccurrenceSheet occurrence={next} {...a} onClose={() => {}} />);
+
+    expect(screen.getByLabelText('Start time')).toHaveValue('14:00');
+    expect(screen.getByLabelText('End time')).toHaveValue('15:00');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save this occurrence' }));
+
+    expect(a.overrideOccurrence).toHaveBeenCalledWith('evt-1', '2026-09-21', {
+      localStart: '2026-09-21T14:00:00',
+      localEnd: '2026-09-21T15:00:00',
+    });
   });
 });
