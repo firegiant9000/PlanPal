@@ -16,6 +16,12 @@ module.exports = {
   preset: 'jest-expo',
   testMatch: ['**/src/**/*.test.ts', '**/src/**/*.test.tsx', '**/*.test.ts'],
   testPathIgnorePatterns: ['/node_modules/', '/dist/', '/.expo/'],
+  // Workspace packages (e.g. `@planpal/recurrence`) are authored for NodeNext
+  // and import `./x.js` for files that are `.ts`. Metro rewrites those (see
+  // metro.config.js); jest needs the same, so strip the `.js` from relative paths.
+  moduleNameMapper: {
+    '^(\\.{1,2}/.*)\\.js$': '$1',
+  },
   transformIgnorePatterns: [
     'node_modules/(?!(?:.pnpm/)?((jest-)?react-native(-.*)?|@react-native(-community)?/.*' +
       '|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*' +

@@ -1,20 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import { CreateEventForm } from './CreateEventForm';
 
-// `@planpal/recurrence` is authored for NodeNext: its sources import
-// `./rrule.js` / `./types.js` for files that are `.ts`. Metro rewrites those
-// (see metro.config.js) but jest cannot resolve them, so route the package to
-// the real rrule.ts and point its `./types.js` at types.ts. buildRRule itself
-// stays the real implementation, so the 'FREQ=WEEKLY' assertion is not a mock.
-jest.mock(
-  '../../../../../packages/recurrence/src/types.js',
-  () => jest.requireActual('../../../../../packages/recurrence/src/types.ts'),
-  { virtual: true },
-);
-jest.mock('@planpal/recurrence', () =>
-  jest.requireActual('../../../../../packages/recurrence/src/rrule.ts'),
-);
-
 const TZ ='Europe/London';
 const DATE = '2026-07-15';
 
