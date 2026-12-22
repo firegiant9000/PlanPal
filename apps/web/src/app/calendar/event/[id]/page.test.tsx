@@ -66,6 +66,21 @@ it('shows the load error with a way back to the calendar', async () => {
   expect(push).toHaveBeenCalledWith('/calendar');
 });
 
+it('keeps the form and the typed value, with an inline error, when save fails', async () => {
+  get.mockResolvedValue(storedEvent);
+  update.mockRejectedValue(new Error('Save refused'));
+  render(<EditEventPage />);
+
+  fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Edited title' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save event' }));
+
+  expect(await screen.findByText('Save refused')).toBeInTheDocument();
+  expect(screen.getByLabelText('Title')).toHaveValue('Edited title');
+  expect(screen.getByRole('button', { name: 'Save event' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Back to calendar' })).not.toBeInTheDocument();
+  expect(push).not.toHaveBeenCalled();
+});
+
 it('saves a renamed series with its stored rule and zone', async () => {
   get.mockResolvedValue({
     title: 'Weekly standup',
