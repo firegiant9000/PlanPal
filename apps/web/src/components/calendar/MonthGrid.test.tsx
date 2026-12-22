@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MonthGrid } from './MonthGrid';
 import type { WebOccurrence } from './types';
 
@@ -87,5 +87,85 @@ describe('MonthGrid', () => {
     const cell = screen.getByTestId('day-2026-09-14');
     expect(within(cell).getByText(/11:00/)).toBeInTheDocument();
     expect(within(cell).queryByText(/9:00/)).not.toBeInTheDocument();
+  });
+
+  it('shows Busy instead of the title for a sensitive_public occurrence', () => {
+    render(
+      <MonthGrid
+        year={2026}
+        month={9}
+        occurrencesByDate={byDate([
+          occurrence({ title: 'Oncology follow-up', visibility: 'sensitive_public' }),
+        ])}
+        onSelectDate={() => {}}
+      />,
+    );
+
+    const cell = screen.getByTestId('day-2026-09-07');
+    expect(within(cell).getByText('Busy')).toBeInTheDocument();
+    expect(within(cell).queryByText('Oncology follow-up')).not.toBeInTheDocument();
+    expect(cell).not.toHaveTextContent('Oncology follow-up');
+  });
+
+  it('shows TBC instead of a clock time for a variable-schedule occurrence', () => {
+    render(
+      <MonthGrid
+        year={2026}
+        month={9}
+        occurrencesByDate={byDate([occurrence({ isVariableSchedule: true })])}
+        onSelectDate={() => {}}
+      />,
+    );
+
+    const cell = screen.getByTestId('day-2026-09-07');
+    expect(within(cell).getByText('TBC')).toBeInTheDocument();
+    expect(cell.textContent ?? '').not.toMatch(/\d{1,2}:\d{2}/);
+  });
+
+  it('calls onSelectDate once with the date on click, Enter and Space', () => {
+    const onSelectDate = vi.fn();
+    render(<MonthGrid year={2026} month={9} occurrencesByDate={{}} onSelectDate={onSelectDate} />);
+    const cell = screen.getByTestId('day-2026-09-07');
+
+    fireEvent.click(cell);
+    expect(onSelectDate).toHaveBeenCalledTimes(1);
+    expect(onSelectDate).toHaveBeenLastCalledWith('2026-09-07');
+
+    fireEvent.keyDown(cell, { key: 'Enter' });
+    expect(onSelectDate).toHaveBeenCalledTimes(2);
+    expect(onSelectDate).toHaveBeenLastCalledWith('2026-09-07');
+
+    fireEvent.keyDown(cell, { key: ' ' });
+    expect(onSelectDate).toHaveBeenCalledTimes(3);
+    expect(onSelectDate).toHaveBeenLastCalledWith('2026-09-07');
+  });
+
+  it('ignores other keys', () => {
+    const onSelectDate = vi.fn();
+    render(<MonthGrid year={2026} month={9} occurrencesByDate={{}} onSelectDate={onSelectDate} />);
+    const cell = screen.getByTestId('day-2026-09-07');
+
+    fireEvent.keyDown(cell, { key: 'a' });
+    fireEvent.keyDown(cell, { key: 'Tab' });
+    fireEvent.keyDown(cell, { key: 'Escape' });
+    expect(onSelectDate).not.toHaveBeenCalled();
+  });
+
+  it('sets aria-selected on the selected date cell only', () => {
+    render(
+      <MonthGrid
+        year={2026}
+        month={9}
+        occurrencesByDate={{}}
+        selectedDate="2026-09-07"
+        onSelectDate={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId('day-2026-09-07')).toHaveAttribute('aria-selected', 'true');
+    const selected = screen
+      .getAllByRole('gridcell')
+      .filter((c) => c.getAttribute('aria-selected') === 'true');
+    expect(selected).toHaveLength(1);
   });
 });

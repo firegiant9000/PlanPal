@@ -33,7 +33,16 @@ function timeOf(localDateTime: string): string {
   return localDateTime.slice(11, 16);
 }
 
-export function OccurrenceSheet({
+/**
+ * Keyed on the occurrence identity so selecting a different occurrence re-seeds
+ * the time inputs and resets busy/error, instead of keeping the first one's state.
+ */
+export function OccurrenceSheet(props: OccurrenceSheetProps) {
+  const { eventId, occurrenceDate } = props.occurrence;
+  return <OccurrenceSheetInner key={`${eventId}:${occurrenceDate}`} {...props} />;
+}
+
+function OccurrenceSheetInner({
   occurrence,
   overrideOccurrence,
   cancelOccurrence,
@@ -41,8 +50,30 @@ export function OccurrenceSheet({
 }: OccurrenceSheetProps) {
   const [startTime, setStartTime] = useState(() => timeOf(occurrence.localStart));
   const [endTime, setEndTime] = useState(() => timeOf(occurrence.localEnd));
+  // Seeded from the occurrence's own end so an overnight occurrence keeps its span.
+  const [endDate, setEndDate] = useState(() => occurrence.localEnd.slice(0, 10));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function save() {
+    if (
+      startTime === '' ||
+      endTime === '' ||
+      endDate === '' ||
+      `${endDate}T${endTime}` <= `${occurrence.occurrenceDate}T${startTime}`
+    ) {
+      setError('The end must be after the start.');
+      return;
+    }
+    void run(() =>
+      // The date is the ORIGINAL occurrence date, not the new time's
+      // date: it identifies which instance is being replaced.
+      overrideOccurrence(occurrence.eventId, occurrence.occurrenceDate, {
+        localStart: `${occurrence.occurrenceDate}T${startTime}:00`,
+        localEnd: `${endDate}T${endTime}:00`,
+      }),
+    );
+  }
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -77,6 +108,17 @@ export function OccurrenceSheet({
       </label>
 
       <label style={labelStyle}>
+        End date
+        <input
+          style={inputStyle}
+          type="date"
+          value={endDate}
+          onChange={(e) => setEndDate(e.target.value)}
+          aria-label="End date"
+        />
+      </label>
+
+      <label style={labelStyle}>
         End time
         <input
           style={inputStyle}
@@ -96,16 +138,7 @@ export function OccurrenceSheet({
       <Button
         label="Save this occurrence"
         loading={busy}
-        onPress={() =>
-          void run(() =>
-            // The date is the ORIGINAL occurrence date, not the new time's
-            // date: it identifies which instance is being replaced.
-            overrideOccurrence(occurrence.eventId, occurrence.occurrenceDate, {
-              localStart: `${occurrence.occurrenceDate}T${startTime}:00`,
-              localEnd: `${occurrence.occurrenceDate}T${endTime}:00`,
-            }),
-          )
-        }
+        onPress={save}
       />
       <Button
         label="Cancel this occurrence"
